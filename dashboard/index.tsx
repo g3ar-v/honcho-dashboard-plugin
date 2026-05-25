@@ -114,9 +114,9 @@ function StatCard({
   );
 }
 
-function PeerRow({ peer, count, lastSeen }: { peer: string; count: number; lastSeen: string | null }) {
+function PeerRow({ peer, count, lastSeen, onClick }: { peer: string; count: number; lastSeen: string | null; onClick?: () => void }) {
   return (
-    <tr>
+    <tr onClick={onClick || undefined} className={onClick ? "peer-row-clickable" : ""} style={onClick ? { cursor: "pointer" } : undefined}>
       <td className="peer-name">{peer}</td>
       <td className="peer-count">{count.toLocaleString()}</td>
       <td className="peer-last">{timeAgo(lastSeen)}</td>
@@ -139,6 +139,87 @@ function SearchResultCard({ result }: { result: SearchResult }) {
   );
 }
 
+interface PeerCardData {
+  peer_id: string;
+  target?: string;
+  peer_card: string[];
+}
+
+function PeerCardPanel({ peerId, onClose }: { peerId: string; onClose: () => void }) {
+  const [cardData, setCardData] = useState<PeerCardData | null>(null);
+  const [cardLoading, setCardLoading] = useState(true);
+  const [cardError, setCardError] = useState<string | null>(null);
+  const [reprData, setReprData] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCardLoading(true);
+    setCardError(null);
+    fetch(`/api/plugins/honcha-memory/peers/${encodeURIComponent(peerId)}/card`, {
+      headers: { "X-Hermes-Session-Token": (window as any).__HERMES_SESSION_TOKEN__ || "" }
+    })
+      .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
+      .then(data => { setCardData(data); setCardLoading(false); })
+      .catch(err => { setCardError(err.message); setCardLoading(false); });
+
+    fetch(`/api/plugins/honcha-memory/peers/${encodeURIComponent(peerId)}/representation`, {
+      headers: { "X-Hermes-Session-Token": (window as any).__HERMES_SESSION_TOKEN__ || "" }
+    })
+      .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); })
+      .then(data => { if (data.representation) setReprData(data.representation); })
+      .catch(() => { /* representation is optional */ });
+  }, [peerId]);
+
+  return (
+    <div className="honcho-memory-plugin">
+      <header className="plugin-header">
+        <div className="header-branding">
+          <button className="btn-back" onClick={onClose} style={{
+            background: "var(--bg-secondary)", border: "1px solid var(--border)",
+            color: "var(--fg-primary)", borderRadius: "8px", padding: "8px 16px",
+            cursor: "pointer", fontSize: "0.9rem", fontFamily: "inherit"
+          }}>← Back</button>
+          <div>
+            <h1><span className="peer-card-icon">🪪</span> {peerId}</h1>
+            <p className="header-subtitle">Peer Card — curated facts & representation</p>
+          </div>
+        </div>
+      </header>
+
+      {cardLoading && <div className="plugin-status loading">Fetching peer card for {peerId}…</div>}
+      {cardError && <div className="plugin-status error">Error: {cardError}</div>}
+
+      {!cardLoading && !cardError && cardData && cardData.peer_card && cardData.peer_card.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">📋 Curated Facts</h2>
+          <div className="peer-facts-list">
+            {cardData.peer_card.map((fact, i) => (
+              <div key={i} className="peer-fact-item">
+                <span className="peer-fact-bullet">{i + 1}</span>
+                <span className="peer-fact-text">{fact}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!cardLoading && !cardError && cardData && (!cardData.peer_card || cardData.peer_card.length === 0) && (
+        <section className="section">
+          <div className="plugin-status empty">
+            No curated facts yet for {peerId}. The card builds up as Honcho observes more interactions.
+          </div>
+        </section>
+      )}
+
+      {reprData && (
+        <section className="section">
+          <h2 className="section-title">📝 Representation</h2>
+          <div className="peer-representation">{reprData}</div>
+        </section>
+      )}
+    </div>
+  );
+}
+
 export default function HonchoMemory() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,6 +231,15 @@ export default function HonchoMemory() {
   const sparklineRef = useRef<Record<string, number[]>>({
     documents: [], messages: [], embeddings: [], queue_pending: [],
   });
+
+  // Detail drill-down state
+  const [detailView, setDetailView] = useState<string | null>(null);
+  const [detailData, setDetailData] = useState<any>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  // Peer card state
+  const [selectedPeer, setSelectedPeer] = useState<string | null>(null);
 
   const fetchStats = useCallback(async () => {
     try {
@@ -199,6 +289,11 @@ export default function HonchoMemory() {
     const interval = setInterval(fetchStats, 30000);
     return () => clearInterval(interval);
   }, [fetchStats]);
+
+  // Peer card view — redirect before main render
+  if (selectedPeer) {
+    return <PeerCardPanel peerId={selectedPeer} onClose={() => setSelectedPeer(null)} />;
+  }
 
   // Loading & error states
   if (loading && !stats) {
@@ -298,6 +393,7 @@ export default function HonchoMemory() {
                     peer={peer}
                     count={detail.count}
                     lastSeen={detail.last_seen}
+                    onClick={() => setSelectedPeer(peer)}
                   />
                 ))}
               </tbody>
