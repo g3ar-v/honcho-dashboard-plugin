@@ -2,18 +2,18 @@
 /* All selectors are scoped under .honcho-memory-plugin to prevent cross-plugin collisions */
 
 .honcho-memory-plugin {
-  --bg-primary: #0d0d0f;
-  --bg-secondary: #1a1a1f;
-  --bg-card: #222228;
-  --fg-primary: #e8e8e8;
-  --fg-muted: #888890;
-  --accent: #7b6cd9;
-  --accent-glow: rgba(123, 108, 217, 0.25);
-  --border: #2a2a35;
+  --bg-primary: var(--background-base, #041c1c);
+  --bg-secondary: color-mix(in srgb, var(--midground-base, #ffe6cb) 4%, var(--background-base, #041c1c));
+  --bg-card: color-mix(in srgb, var(--midground-base, #ffe6cb) 6%, var(--background-base, #041c1c));
+  --fg-primary: var(--foreground-base, #fff);
+  --fg-muted: color-mix(in srgb, var(--midground-base, #ffe6cb) 55%, transparent);
+  --accent: var(--midground, #ffe6cb);
+  --accent-glow: color-mix(in srgb, var(--midground, #ffe6cb) 25%, transparent);
+  --border: color-mix(in srgb, var(--midground-base, #ffe6cb) 25%, var(--background-base, #041c1c));
   --success: #4ade80;
   --error: #f87171;
 
-  font-family: var(--font-family);
+  font-family: var(--theme-font-sans, var(--font-family));
   padding: 28px;
   color: var(--fg-primary);
   max-width: 940px;
@@ -200,7 +200,7 @@
 
 .honcho-memory-plugin .btn-back:hover {
   border-color: var(--accent) !important;
-  background: rgba(123, 108, 217, 0.1) !important;
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
 }
 
 .honcho-memory-plugin .stat-label {
@@ -284,11 +284,11 @@
 }
 
 .honcho-memory-plugin .peers-table tr:hover {
-  background: rgba(123, 108, 217, 0.05);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .honcho-memory-plugin .peers-table td.peer-name {
-  font-family: 'CustomMono', 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--theme-font-mono, 'JetBrains Mono', 'Fira Code', monospace);
   font-size: 0.9rem;
   color: var(--fg-primary);
 }
@@ -311,7 +311,7 @@
 }
 
 .honcho-memory-plugin .peer-row-clickable:hover {
-  background: rgba(123, 108, 217, 0.1) !important;
+  background: color-mix(in srgb, var(--accent) 10%, transparent) !important;
   border-color: var(--accent);
 }
 
@@ -435,7 +435,7 @@
 
 .honcho-memory-plugin .btn-search:hover:not(:disabled) {
   border-color: var(--accent);
-  background: rgba(123, 108, 217, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .honcho-memory-plugin .btn-search:disabled {
@@ -488,7 +488,7 @@
 }
 
 .honcho-memory-plugin .result-id {
-  font-family: 'CustomMono', 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--theme-font-mono, 'JetBrains Mono', 'Fira Code', monospace);
   font-size: 0.88rem;
   color: var(--fg-primary);
 }
