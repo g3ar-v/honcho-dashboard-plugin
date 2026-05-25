@@ -19,8 +19,10 @@ HERMES_HOME = Path(os.environ.get("HERMES_HOME", "~/.hermes")).expanduser()
 HONCHA_ROOT = Path("/home/gumbyender/honcha")
 HONCHA_DB_CONTAINER = "honcho-database-1"
 HONCHA_DB_NAME = "honcho"
-HONCHA_DB_USER = "honcho"
+HONCHA_DB_USER = os.environ.get("HONCHA_DB_USER", "vonneumann")
 HONCHA_API_URL = "http://localhost:8002"
+HONCHO_API_URL = os.environ.get("HONCHO_API_URL", "http://127.0.0.1:8000")
+HONCHO_WORKSPACE = os.environ.get("HONCHO_WORKSPACE", "hermes")
 
 # Cache for 30 seconds to avoid hammering DB
 from functools import lru_cache
@@ -258,6 +260,82 @@ async def health():
         return {"status": "ok", "db": "connected"}
     except Exception as e:
         return {"status": "error", "error": str(e)}
+
+
+# ---------------------------------------------------------------------------
+# Peer Card endpoints — proxy to Honcho API
+# ---------------------------------------------------------------------------
+
+@router.get("/peers")
+async def list_peers():
+    """List all peers from Honcho API."""
+    try:
+        import urllib.request
+        payload = json.dumps({}).encode()
+        req = urllib.request.Request(
+            f"{HONCHO_API_URL}/v3/workspaces/{HONCHO_WORKSPACE}/peers/list",
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read())
+            return {"peers": data.get("items", []), "total": data.get("total", 0)}
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()[:500]
+        return {"peers": [], "total": 0, "fallback": True, "error": body}
+    except Exception as e:
+        return {"peers": [], "total": 0, "fallback": True, "error": str(e)}
+
+
+@router.get("/peers/{peer_id}/card")
+async def get_peer_card(peer_id: str, target: str = None):
+    """Get peer card from Honcho — curated facts about a peer."""
+    try:
+        import urllib.request
+        import urllib.parse
+        url = f"{HONCHO_API_URL}/v3/workspaces/{HONCHO_WORKSPACE}/peers/{peer_id}/card"
+        if target:
+            url += f"?target={urllib.parse.quote(target)}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read())
+            return {
+                "peer_id": peer_id,
+                "target": target,
+                "peer_card": data.get("peer_card") or [],
+            }
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()[:500]
+        raise HTTPException(status_code=e.code, detail=f"Honcho API error: {body}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/peers/{peer_id}/representation")
+async def get_peer_representation(peer_id: str, target: str = None):
+    """Get a peer's representation (richer LLM-generated description)."""
+    try:
+        import urllib.request
+        payload = json.dumps({"target": target} if target else {}).encode()
+        req = urllib.request.Request(
+            f"{HONCHO_API_URL}/v3/workspaces/{HONCHO_WORKSPACE}/peers/{peer_id}/representation",
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+            return {
+                "peer_id": peer_id,
+                "target": target,
+                "representation": data.get("representation"),
+            }
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()[:500]
+        raise HTTPException(status_code=e.code, detail=f"Honcho API error: {body}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ---------------------------------------------------------------------------
