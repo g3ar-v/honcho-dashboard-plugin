@@ -108,10 +108,14 @@
       return Math.floor(seconds / 86400) + "d ago";
     }
 
-    // Table row component
+    // Table row component — now clickable
     function PeerRow(props) {
-      var peer = props.peer, count = props.count, lastSeen = props.lastSeen;
-      return React.createElement("tr", null,
+      var peer = props.peer, count = props.count, lastSeen = props.lastSeen, onClick = props.onClick;
+      return React.createElement("tr", {
+        onClick: onClick || null,
+        className: onClick ? "peer-row-clickable" : "",
+        style: onClick ? { cursor: "pointer" } : null
+      },
         React.createElement("td", { className: "peer-name" }, peer),
         React.createElement("td", { className: "peer-count" }, count.toLocaleString()),
         React.createElement("td", { className: "peer-last" }, timeAgo(lastSeen))
@@ -130,6 +134,96 @@
           )
         ),
         React.createElement("div", { className: "result-content" }, result.content)
+      );
+    }
+
+    // Peer Card panel — shows curated facts + representation for a selected peer
+    function PeerCardPanel(props) {
+      var peerId = props.peerId, onClose = props.onClose;
+      var _pc = useState(null), cardData = _pc[0], setCardData = _pc[1];
+      var _pe = useState(false), cardLoading = _pe[0], setCardLoading = _pe[1];
+      var _pf = useState(null), cardError = _pf[0], setCardError = _pf[1];
+      var _pr = useState(null), reprData = _pr[0], setReprData = _pr[1];
+
+      useEffect(function() {
+        setCardLoading(true);
+        setCardError(null);
+        fetch("/api/plugins/honcha-memory/peers/" + encodeURIComponent(peerId) + "/card", {
+          headers: { "X-Hermes-Session-Token": window.__HERMES_SESSION_TOKEN__ || "" }
+        })
+          .then(function(res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          })
+          .then(function(data) {
+            setCardData(data);
+            setCardLoading(false);
+          })
+          .catch(function(err) {
+            setCardError(err.message);
+            setCardLoading(false);
+          });
+        fetch("/api/plugins/honcha-memory/peers/" + encodeURIComponent(peerId) + "/representation", {
+          headers: { "X-Hermes-Session-Token": window.__HERMES_SESSION_TOKEN__ || "" }
+        })
+          .then(function(res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          })
+          .then(function(data) {
+            if (data.representation) setReprData(data.representation);
+          })
+          .catch(function() { /* representation is optional */ });
+      }, [peerId]);
+
+      return React.createElement("div", { className: "honcho-memory-plugin" },
+        React.createElement("header", { className: "plugin-header" },
+          React.createElement("div", { className: "header-branding" },
+            React.createElement("button", {
+              className: "btn-back",
+              onClick: onClose,
+              style: {
+                background: "var(--bg-secondary)",
+                border: "1px solid var(--border)",
+                color: "var(--fg-primary)",
+                borderRadius: "8px",
+                padding: "8px 16px",
+                cursor: "pointer",
+                fontSize: "0.9rem",
+                fontFamily: "inherit"
+              }
+            }, "← Back"),
+            React.createElement("div", null,
+              React.createElement("h1", null, React.createElement("span", { className: "peer-card-icon" }, "🪪"), " ", peerId),
+              React.createElement("p", { className: "header-subtitle" }, "Peer Card — curated facts & representation")
+            )
+          )
+        ),
+        cardLoading && React.createElement("div", { className: "plugin-status loading" }, "Fetching peer card for " + peerId + "…"),
+        cardError && React.createElement("div", { className: "plugin-status error" }, "Error: " + cardError),
+        !cardLoading && !cardError && cardData && cardData.peer_card && cardData.peer_card.length > 0 &&
+          React.createElement("section", { className: "section" },
+            React.createElement("h2", { className: "section-title" }, "📋 Curated Facts"),
+            React.createElement("div", { className: "peer-facts-list" },
+              cardData.peer_card.map(function(fact, i) {
+                return React.createElement("div", { key: i, className: "peer-fact-item" },
+                  React.createElement("span", { className: "peer-fact-bullet" }, (i + 1)),
+                  React.createElement("span", { className: "peer-fact-text" }, fact)
+                );
+              })
+            )
+          ),
+        !cardLoading && !cardError && cardData && (!cardData.peer_card || cardData.peer_card.length === 0) &&
+          React.createElement("section", { className: "section" },
+            React.createElement("div", { className: "plugin-status empty" },
+              "No curated facts yet for " + peerId + ". The card builds up as Honcho observes more interactions."
+            )
+          ),
+        reprData &&
+          React.createElement("section", { className: "section" },
+            React.createElement("h2", { className: "section-title" }, "📝 Representation"),
+            React.createElement("div", { className: "peer-representation" }, reprData)
+          )
       );
     }
 
@@ -182,9 +276,14 @@
       var _j = useState(false), detailLoading = _j[0], setDetailLoading = _j[1];
       var _k = useState(null), detailError = _k[0], setDetailError = _k[1];
 
+      // Peer card state
+      var _pc = useState(null), selectedPeer = _pc[0], setSelectedPeer = _pc[1];
+
       var fetchStats = useCallback(function() {
         setLoading(true);
-        return fetch("/api/plugins/honcha-memory/stats")
+        return fetch("/api/plugins/honcha-memory/stats", {
+          headers: { "X-Hermes-Session-Token": window.__HERMES_SESSION_TOKEN__ || "" }
+        })
           .then(function(res) {
             if (!res.ok) throw new Error("HTTP " + res.status);
             return res.json();
@@ -214,7 +313,7 @@
         setSearchResults([]);
         fetch("/api/plugins/honcha-memory/search", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-Hermes-Session-Token": window.__HERMES_SESSION_TOKEN__ || "" },
           body: JSON.stringify({ query: q, limit: 10 })
         })
           .then(function(res) {
@@ -236,7 +335,9 @@
         setDetailLoading(true);
         setDetailError(null);
         setDetailData(null);
-        fetch("/api/plugins/honcha-memory/" + type + "?limit=50")
+        fetch("/api/plugins/honcha-memory/" + type + "?limit=50", {
+          headers: { "X-Hermes-Session-Token": window.__HERMES_SESSION_TOKEN__ || "" }
+        })
           .then(function(res) {
             if (!res.ok) throw new Error("HTTP " + res.status);
             return res.json();
@@ -257,11 +358,29 @@
         setDetailError(null);
       };
 
+      var openPeerCard = function(peerId) {
+        setSelectedPeer(peerId);
+      };
+
+      var closePeerCard = function() {
+        setSelectedPeer(null);
+      };
+
       useEffect(function() {
         fetchStats();
         var interval = setInterval(fetchStats, 30000);
         return function() { clearInterval(interval); };
       }, [fetchStats]);
+
+      // ============================================================
+      //  PEER CARD VIEW
+      // ============================================================
+      if (selectedPeer) {
+        return React.createElement(PeerCardPanel, {
+          peerId: selectedPeer,
+          onClose: closePeerCard
+        });
+      }
 
       // ============================================================
       //  DETAIL VIEW
@@ -319,15 +438,17 @@
         return React.createElement("div", { className: "plugin-status empty" }, "No data available");
       }
 
-      // Build peer rows
+      // Build peer rows (clickable → opens peer card)
       var peerRows = [];
       if (stats.peers_detail) {
         Object.entries(stats.peers_detail).forEach(function(entry) {
+          var peerId = entry[0];
           peerRows.push(React.createElement(PeerRow, {
-            key: entry[0],
-            peer: entry[0],
+            key: peerId,
+            peer: peerId,
             count: entry[1].count,
-            lastSeen: entry[1].last_seen
+            lastSeen: entry[1].last_seen,
+            onClick: function() { openPeerCard(peerId); }
           }));
         });
       }
