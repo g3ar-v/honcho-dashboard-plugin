@@ -16,12 +16,12 @@ router = APIRouter()
 
 # Configuration
 HERMES_HOME = Path(os.environ.get("HERMES_HOME", "~/.hermes")).expanduser()
-HONCHA_ROOT = Path("/home/gumbyender/honcha")
-HONCHA_DB_CONTAINER = "honcho-database-1"
-HONCHA_DB_NAME = "honcho"
-HONCHA_DB_USER = os.environ.get("HONCHA_DB_USER", "vonneumann")
-HONCHA_API_URL = "http://localhost:8002"
-HONCHO_API_URL = os.environ.get("HONCHO_API_URL", "http://127.0.0.1:8000")
+HONCHO_HOME = Path(os.environ.get("HONCHO_HOME", str(Path.home() / "honcho")))
+HONCHA_API_URL = os.environ.get("HONCHA_API_URL", "http://127.0.0.1:8000")
+HONCHA_DB_CONTAINER = os.environ.get("HONCHA_DB_CONTAINER", "")
+HONCHA_DB_NAME = os.environ.get("HONCHA_DB_NAME", "honcho")
+HONCHA_DB_USER = os.environ.get("HONCHA_DB_USER", os.environ.get("USER", "vonneumann"))
+HONCHO_API_URL = os.environ.get("HONCHO_API_URL", HONCHA_API_URL)
 HONCHO_WORKSPACE = os.environ.get("HONCHO_WORKSPACE", "hermes")
 
 # Cache for 30 seconds to avoid hammering DB
@@ -225,9 +225,8 @@ async def get_config():
     looked_at = None
     
     for env_path in [
-        HONCHA_ROOT / ".env",
-        HERMES_HOME.parent / "honcha" / ".env",
-        Path("/home/gumbyender/.hermes/honcha/.env"),
+        HONCHO_HOME / ".env",
+        HERMES_HOME.parent / "honcho" / ".env",
     ]:
         if env_path.exists():
             looked_at = str(env_path)
@@ -245,7 +244,7 @@ async def get_config():
     return {
         "config": conf,
         "source": looked_at,
-        "honcha_root": str(HONCHA_ROOT) if HONCHA_ROOT.exists() else None
+        "honcho_home": str(HONCHO_HOME) if HONCHO_HOME.exists() else None
     }
 
 
